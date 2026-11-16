@@ -76,7 +76,6 @@ const liberarReserva = async (pedidoId, estadoFinal = 'cancelado') => {
   }
 };
 
-
 const obtenerReservasVencidas = async (pool) => {
   const result = await pool.query(`
     SELECT
@@ -96,7 +95,6 @@ const obtenerReservasVencidas = async (pool) => {
 
   return result.rows;
 };
-
 
 const cancelarPedidoSinPago = async (pool, pedidoId) => {
   const client = await pool.connect();

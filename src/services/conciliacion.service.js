@@ -30,6 +30,12 @@ const conciliarReservasVencidas = async () => {
         continue;
       }
 
+      if (!reserva.token && reserva.estado_transaccion !== null) {
+        resultado.accion = 'revision_manual';
+        resultados.push(resultado);
+        continue;
+      }
+
       // CASO 1: Reserva vencida sin transacción Webpay.
       if (!reserva.token) {
         const cancelacion = await cancelarPedidoSinPago(
