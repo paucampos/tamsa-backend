@@ -1,4 +1,3 @@
-
 const pool = require('../config/database');
 
 const crearPedido = async (req, res) => {
@@ -24,10 +23,17 @@ const crearPedido = async (req, res) => {
       });
     }
 
-    cantidades.set(
-      item.variante_id,
-      (cantidades.get(item.variante_id) || 0) + item.cantidad
-    );
+    const acumulada =
+      (cantidades.get(item.variante_id) || 0) +
+      item.cantidad;
+
+    if (!Number.isSafeInteger(acumulada)) {
+      return res.status(400).json({
+        message: 'Cantidad fuera de rango'
+      });
+    }
+
+    cantidades.set(item.variante_id, acumulada);
   }
 
   const client = await pool.connect();
@@ -46,17 +52,18 @@ const crearPedido = async (req, res) => {
 
       const result = await client.query(`
         SELECT
-          v.id AS variante_id,
+          v.id,
           v.stock,
           p.nombre,
           p.precio
         FROM variantes v
-        INNER JOIN productos p ON p.id = v.producto_id
-        WHERE v.id = $1 AND p.activo = TRUE
+        JOIN productos p ON p.id = v.producto_id
+        WHERE v.id = $1
+          AND p.activo = TRUE
         FOR UPDATE OF v
       `, [varianteId]);
 
-      if (result.rows.length === 0) {
+      if (!result.rows.length) {
         const error = new Error(
           `La variante ${varianteId} no existe`
         );
@@ -90,11 +97,28 @@ const crearPedido = async (req, res) => {
         cantidad,
         precio_unitario: variante.precio
       });
+
+      // Reservar unidades disponibles
+      await client.query(`
+        UPDATE variantes
+        SET stock = stock - $1
+        WHERE id = $2
+      `, [cantidad, varianteId]);
     }
 
     const pedidoResult = await client.query(`
-      INSERT INTO pedidos (total, estado)
-      VALUES ($1, 'pendiente')
+      INSERT INTO pedidos (
+        total,
+        estado,
+        stock_reservado,
+        reserva_expira
+      )
+      VALUES (
+        $1,
+        'pendiente',
+        TRUE,
+        NOW() + INTERVAL '15 minutes'
+      )
       RETURNING *
     `, [total]);
 
