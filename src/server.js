@@ -7,7 +7,7 @@ const productosRoutes = require('./routes/productos.routes');
 const pedidosRoutes = require('./routes/pedidos.routes');
 const pagosRoutes = require('./routes/pagos.routes');
 const conciliacionRoutes = require('./routes/conciliacion.routes');
-
+const { iniciarConciliacionAutomatica } = require("./jobs/conciliacion.job");
 const path = require('path');
 
 const app = express();
@@ -55,4 +55,10 @@ const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log(`Servidor ejecutándose en http://localhost:${PORT}`);
+
+  if (process.env.CONCILIACION_AUTOMATICA === "true") {
+    iniciarConciliacionAutomatica();
+  } else {
+    console.log("[Conciliación] Ejecución automática deshabilitada");
+  }
 });
