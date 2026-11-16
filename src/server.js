@@ -5,6 +5,8 @@ const cors = require("cors");
 const pool = require("./config/database");
 const productosRoutes = require('./routes/productos.routes');
 const pedidosRoutes = require('./routes/pedidos.routes');
+const pagosRoutes = require('./routes/pagos.routes');
+const path = require('path');
 
 const app = express();
 
@@ -37,6 +39,12 @@ app.get("/api/health", async (req, res) => {
 
 app.use('/api/productos', productosRoutes);
 app.use('/api/pedidos', pedidosRoutes);
+app.use('/api/pagos', pagosRoutes);
+app.get('/webpay-test', (req, res) => {
+  res.sendFile(
+    path.join(__dirname, '../webpay-test.html')
+  );
+});
 
 const PORT = process.env.PORT || 3000;
 

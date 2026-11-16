@@ -1,0 +1,40 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Prueba Webpay - TamSa Boutique</title>
+</head>
+<body>
+  <h1>TamSa Boutique - Pago de prueba</h1>
+
+  <form id="webpayForm" method="POST">
+    <input
+      type="hidden"
+      id="token_ws"
+      name="token_ws"
+    />
+
+    <button type="submit">
+      Continuar a Webpay
+    </button>
+  </form>
+
+  <script>
+    const url = prompt(
+      'Ingresa la URL entregada por Transbank'
+    );
+
+    const token = prompt(
+      'Ingresa el token entregado por Transbank'
+    );
+
+    if (url && token) {
+      document.getElementById('webpayForm').action = url;
+      document.getElementById('token_ws').value = token;
+    } else {
+      document.querySelector('button').disabled = true;
+    }
+  </script>
+</body>
+</html>
