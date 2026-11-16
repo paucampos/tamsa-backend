@@ -6,6 +6,8 @@ const pool = require("./config/database");
 const productosRoutes = require('./routes/productos.routes');
 const pedidosRoutes = require('./routes/pedidos.routes');
 const pagosRoutes = require('./routes/pagos.routes');
+const conciliacionRoutes = require('./routes/conciliacion.routes');
+
 const path = require('path');
 
 const app = express();
@@ -40,6 +42,8 @@ app.get("/api/health", async (req, res) => {
 app.use('/api/productos', productosRoutes);
 app.use('/api/pedidos', pedidosRoutes);
 app.use('/api/pagos', pagosRoutes);
+app.use('/api/conciliacion', conciliacionRoutes);
+
 app.get('/webpay-test', (req, res) => {
   res.sendFile(
     path.join(__dirname, '../webpay-test.html')

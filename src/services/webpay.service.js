@@ -32,8 +32,12 @@ const {
     return transaction.commit(token);
   };
   
+  const consultarTransaccion = (token) => {
+    return transaction.status(token);
+  };
   module.exports = {
     crearTransaccion,
-    confirmarTransaccion
+    confirmarTransaccion,
+    consultarTransaccion
   };
   
