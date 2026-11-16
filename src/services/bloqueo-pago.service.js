@@ -13,7 +13,7 @@ const ejecutarConBloqueoPago = async (token, operacion) => {
       )
     `, [token]);
 
-    const resultado = await operacion();
+    const resultado = await operacion(client);
 
     await client.query('COMMIT');
 

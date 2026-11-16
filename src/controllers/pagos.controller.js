@@ -245,9 +245,9 @@ const retornarPago = async (req, res) => {
     let conciliacion;
 
     if (resultado.status === "AUTHORIZED") {
-      conciliacion = await confirmarPagoEnBD(token, resultado);
+      conciliacion = await confirmarPagoEnBD(token, resultado, client);
     } else if (resultado.status === "FAILED") {
-      conciliacion = await rechazarPagoEnBD(token, resultado);
+      conciliacion = await rechazarPagoEnBD(token, resultado, client);
     } else {
       await client.query("COMMIT");
 
@@ -269,7 +269,11 @@ const retornarPago = async (req, res) => {
       message: "Resultado de pago procesado"
     });
   } catch (error) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Error al revertir transacción:", rollbackError.message);
+    }
 
     console.error("Error al procesar retorno Webpay:", error);
 
@@ -308,6 +312,14 @@ const cancelarPago = async (req, res) => {
 
   try {
     await client.query("BEGIN");
+
+    // Utilizar el mismo bloqueo que retornarPago()
+    await client.query(
+      `SELECT pg_advisory_xact_lock(
+        hashtextextended($1, 0)
+      )`,
+      [tbkToken]
+    );
 
     const result = await client.query(
       `
@@ -420,6 +432,20 @@ const consultarEstadoPago = async (req, res) => {
     }
 
     const pago = result.rows[0];
+
+    // Evita consultar Transbank con un token inexistente
+    if (!pago.token) {
+      return res.json({
+        pedido_id: pedidoId,
+        estado_local: {
+          pedido: pago.estado_pedido,
+          transaccion: pago.estado_transaccion,
+          stock_reservado: pago.stock_reservado
+        },
+        estado_transbank: null,
+        message: "El intento de pago aún no tiene token de Transbank"
+      });
+    }
 
     const resultado = await consultarTransaccion(pago.token);
 
