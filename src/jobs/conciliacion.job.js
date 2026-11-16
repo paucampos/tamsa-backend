@@ -1,5 +1,6 @@
 const { conciliarReservasVencidas } = require("../services/conciliacion.service");
 
+// Cada 5 minutos
 const INTERVALO_MS = 5 * 60 * 1000;
 
 let ejecutando = false;
@@ -34,9 +35,18 @@ const ejecutarConciliacion = async () => {
 };
 
 const iniciarConciliacionAutomatica = () => {
-  console.log("[Conciliación] Programada cada 5 minutos");
+  console.info(`[Conciliación] Programada cada ${INTERVALO_MS / 1000 / 60} minutos`);
+  return setInterval(async () => {
+    console.info("[Conciliación] Intervalo activado");
 
-  return setInterval(ejecutarConciliacion, INTERVALO_MS);
+    try {
+      const resultado = await ejecutarConciliacion();
+
+      console.info("[Conciliación] Resultado:", JSON.stringify(resultado, null, 2));
+    } catch (error) {
+      console.error("[Conciliación] Error:", error);
+    }
+  }, INTERVALO_MS);
 };
 
 module.exports = {
