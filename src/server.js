@@ -19,6 +19,7 @@ app.use(
 );
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.get("/api/health", async (req, res) => {
   try {

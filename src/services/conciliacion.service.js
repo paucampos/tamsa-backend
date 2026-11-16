@@ -1,13 +1,16 @@
 const pool = require('../config/database');
-const { liberarReserva } = require('./inventario.service');
-
+const { ejecutarConBloqueoPago } = require('./bloqueo-pago.service');
 const {
-  obtenerReservasVencidas
+  obtenerReservasVencidas,
+  cancelarPedidoSinPago
 } = require('./inventario.service');
-
 const {
   consultarTransaccion
 } = require('./webpay.service');
+const {
+  confirmarPagoEnBD,
+  rechazarPagoEnBD
+} = require('./confirmacion-pago.service');
 
 const conciliarReservasVencidas = async () => {
   const reservas = await obtenerReservasVencidas(pool);
@@ -20,36 +23,78 @@ const conciliarReservasVencidas = async () => {
       accion: 'revision_pendiente'
     };
 
-    // Pedido sin transacción Webpay
-    if (!reserva.token) {
-      resultado.accion = 'sin_transaccion';
-      resultados.push(resultado);
-      continue;
-    }
-
     try {
-      const webpay = await consultarTransaccion(
-        reserva.token
+      if (reserva.estado_transaccion === 'preparando') {
+        resultado.accion = 'intento_requiere_revision';
+        resultados.push(resultado);
+        continue;
+      }
+
+      // CASO 1: Reserva vencida sin transacción Webpay.
+      if (!reserva.token) {
+        const cancelacion = await cancelarPedidoSinPago(
+          pool,
+          reserva.pedido_id
+        );
+
+        resultado.accion = cancelacion.accion;
+        resultado.stock_liberado =
+          cancelacion.stock_liberado ?? false;
+
+        resultados.push(resultado);
+        continue;
+      }
+
+      // CASO 2: Existe una transacción Webpay.
+      // El bloqueo protege la consulta y la actualización.
+      const conciliacion = await ejecutarConBloqueoPago(
+        reserva.token,
+        async () => {
+          const webpay = await consultarTransaccion(
+            reserva.token
+          );
+
+          switch (webpay.status) {
+            case 'AUTHORIZED':
+              return {
+                estado_transbank: webpay.status,
+                ...await confirmarPagoEnBD(
+                  reserva.token,
+                  webpay
+                )
+              };
+
+            case 'FAILED':
+              return {
+                estado_transbank: webpay.status,
+                ...await rechazarPagoEnBD(
+                  reserva.token,
+                  webpay
+                )
+              };
+
+            case 'INITIALIZED':
+              return {
+                estado_transbank: webpay.status,
+                accion: 'esperar_o_revisar'
+              };
+
+            default:
+              return {
+                estado_transbank: webpay.status,
+                accion: 'revision_manual'
+              };
+          }
+        }
       );
 
-      resultado.estado_transbank = webpay.status;
+      resultado.accion = conciliacion.accion;
+      resultado.estado_transbank =
+        conciliacion.estado_transbank;
 
-      switch (webpay.status) {
-        case 'AUTHORIZED':
-          resultado.accion = 'conciliar_aprobacion';
-          break;
-
-        case 'FAILED':
-        case 'REJECTED':
-          resultado.accion = 'conciliar_rechazo';
-          break;
-
-        case 'INITIALIZED':
-          resultado.accion = 'esperar_o_revisar';
-          break;
-
-        default:
-          resultado.accion = 'revision_manual';
+      if (conciliacion.stock_liberado !== undefined) {
+        resultado.stock_liberado =
+          conciliacion.stock_liberado;
       }
 
     } catch (error) {
@@ -58,7 +103,8 @@ const conciliarReservasVencidas = async () => {
         error
       );
 
-      resultado.accion = 'error_consulta';
+      resultado.accion = 'error_conciliacion';
+      resultado.detalle = error.message;
     }
 
     resultados.push(resultado);
@@ -67,73 +113,76 @@ const conciliarReservasVencidas = async () => {
   return resultados;
 };
 
-
 const conciliarPagoRechazado = async (pedidoId) => {
-  // 1. Buscar la transacción registrada.
-  const result = await pool.query(`
+  // 1. Obtener la transacción del pedido.
+  const consulta = await pool.query(`
     SELECT
-      t.token,
-      t.buy_order,
-      t.monto,
-      t.estado AS estado_transaccion,
-      p.estado AS estado_pedido,
-      p.stock_reservado
+      t.token
     FROM transacciones_pago t
-    JOIN pedidos p ON p.id = t.pedido_id
     WHERE t.pedido_id = $1
   `, [pedidoId]);
 
-  if (!result.rows.length) {
-    throw new Error('Transacción no encontrada');
-  }
-
-  const pago = result.rows[0];
-
-  // 2. Consultar nuevamente Transbank.
-  const webpay = await consultarTransaccion(pago.token);
-
-  if (
-    webpay.status !== 'FAILED' ||
-    webpay.buy_order !== pago.buy_order ||
-    Number(webpay.amount) !== Number(pago.monto)
-  ) {
+  if (!consulta.rows.length) {
     return {
       pedido_id: pedidoId,
-      accion: 'requiere_revision',
-      estado_transbank: webpay.status
+      accion: 'sin_transaccion'
     };
   }
 
-  // 3. Comprobar si ya fue procesado.
-  if (
-    pago.estado_pedido !== 'pendiente' ||
-    !pago.stock_reservado
-  ) {
+  const token = consulta.rows[0].token;
+
+  // 2. Consultar el estado actual en Transbank.
+  return ejecutarConBloqueoPago(token, async () => {
+    const resultado = await consultarTransaccion(token);
+
+    if (resultado.status !== 'FAILED') {
+      return {
+        pedido_id: pedidoId,
+        accion: 'requiere_revision',
+        estado_transbank: resultado.status
+      };
+    }
+
+    return rechazarPagoEnBD(token, resultado);
+  });
+};
+
+
+const conciliarPagoAprobado = async (pedidoId) => {
+  const consulta = await pool.query(`
+    SELECT
+      t.token
+    FROM transacciones_pago t
+    WHERE t.pedido_id = $1
+  `, [pedidoId]);
+
+  if (!consulta.rows.length) {
     return {
       pedido_id: pedidoId,
-      accion: 'sin_cambios',
-      stock_liberado: false
+      accion: 'sin_transaccion'
     };
   }
 
-  // 4. Liberar el stock reservado.
-  // Importante: esta función debe utilizar
-  // una transacción SQL y bloqueo del pedido.
-  // Para un rechazo confirmado:
-  // 4. Liberar el inventario del pedido rechazado.
-  const liberado = await liberarReserva(
-    pedidoId,
-    'rechazado'
-  );
+  const token = consulta.rows[0].token;
 
-  return {
-    pedido_id: pedidoId,
-    accion: liberado ? 'rechazo_conciliado' : 'sin_cambios',
-    stock_liberado: liberado
-  };
+  // Consultar el resultado existente.  
+  return ejecutarConBloqueoPago(token, async () => {
+    const resultado = await consultarTransaccion(token);
+
+    if (resultado.status !== 'AUTHORIZED') {
+      return {
+        pedido_id: pedidoId,
+        accion: 'requiere_revision',
+        estado_transbank: resultado.status
+      };
+    }
+
+    return confirmarPagoEnBD(token, resultado);
+  });
 };
 
 module.exports = {
   conciliarReservasVencidas,
-  conciliarPagoRechazado
+  conciliarPagoRechazado,
+  conciliarPagoAprobado
 };
