@@ -218,21 +218,16 @@ const retornarPago = async (req, res) => {
     if (pago.estado_transaccion === "aprobada" && pago.estado_pedido === "pagado") {
       await client.query("COMMIT");
 
-      return res.json({
-        pedido_id: pago.pedido_id,
-        estado: "pagado",
-        message: "Pago procesado anteriormente"
-      });
+      return res.redirect(303, `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`);
     }
 
     if (pago.estado_transaccion === "rechazada" && pago.estado_pedido === "rechazado") {
       await client.query("COMMIT");
 
-      return res.json({
-        pedido_id: pago.pedido_id,
-        estado: "rechazado",
-        message: "Rechazo procesado anteriormente"
-      });
+      return res.redirect(
+        303,
+        `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`
+      );
     }
 
     // Consultar Transbank antes de intentar commit().
@@ -264,10 +259,10 @@ const retornarPago = async (req, res) => {
       return res.status(409).json(conciliacion);
     }
 
-    return res.json({
-      ...conciliacion,
-      message: "Resultado de pago procesado"
-    });
+    return res.redirect(
+      303,
+      `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`
+    );
   } catch (error) {
     try {
       await client.query("ROLLBACK");
