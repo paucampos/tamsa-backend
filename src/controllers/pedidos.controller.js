@@ -39,6 +39,8 @@ const crearPedido = async (req, res) => {
   const client = await pool.connect();
 
   try {
+    /** La Api utiliza transacciones PostgreSQL y bloqueos de filas
+     * para prevenir inconsistencias durante compras simultáneas */
     await client.query('BEGIN');
 
     const detalles = [];
@@ -51,15 +53,10 @@ const crearPedido = async (req, res) => {
       const cantidad = cantidades.get(varianteId);
 
       const result = await client.query(`
-        SELECT
-          v.id,
-          v.stock,
-          p.nombre,
-          p.precio
+        SELECT v.id, v.stock, p.nombre, p.precio
         FROM variantes v
         JOIN productos p ON p.id = v.producto_id
-        WHERE v.id = $1
-          AND p.activo = TRUE
+        WHERE v.id = $1 AND p.activo = TRUE
         FOR UPDATE OF v
       `, [varianteId]);
 

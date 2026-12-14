@@ -127,7 +127,7 @@ El servidor habilita CORS para el frontend local en `http://localhost:4200`.
 | `GET` | `/api/health` | Verifica servidor y conexión a la base de datos. |
 | `GET` | `/api/productos` | Consulta el catálogo de productos. |
 | `POST` | `/api/pedidos` | Crea un pedido y reserva stock. |
-| `GET` | `/api/pedidos` | Consulta pedidos según las rutas implementadas. |
+| `GET` | `/api/pedidos/:id` | Consulta pedidos según las rutas implementadas. |
 | `POST` | `/api/pagos/iniciar` | Inicia una transacción Webpay para un pedido. |
 | `GET / POST` | `/api/pagos/retorno` | Recibe el retorno del flujo de pago. |
 | `GET` | `/api/pagos/estado/:pedidoId` | Consulta el estado de pago del pedido. |
