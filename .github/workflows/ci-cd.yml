@@ -1,0 +1,84 @@
+
+name: CI-CD TamSa Boutique
+
+on:
+  push:
+    branches:
+      - TrabajoU4_PaulaCampos
+  pull_request:
+    branches:
+      - TrabajoU4_PaulaCampos
+  workflow_dispatch:
+
+jobs:
+  testing:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_test
+          POSTGRES_DB: tamsa_boutique_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Configurar ambiente de testing
+        run: |
+          cat > .env.test <<EOF
+          NODE_ENV=test
+          PORT=3001
+          DB_HOST=localhost
+          DB_PORT=5432
+          DB_NAME=tamsa_boutique_test
+          DB_USER=postgres
+          DB_PASSWORD=postgres_test
+          JWT_SECRET=$(openssl rand -hex 32)
+          JWT_EXPIRES_IN=1h
+          FRONTEND_URL=http://localhost:4200
+          RETURN_URL=http://localhost:3001/api/pagos/retorno
+          CONCILIACION_AUTOMATICA=false
+          EOF
+          cp .env.test .env
+
+      - name: Crear estructura PostgreSQL
+        env:
+          PGPASSWORD: postgres_test
+        run: |
+          psql -h localhost -U postgres \
+            -d tamsa_boutique_test \
+            -v ON_ERROR_STOP=1 \
+            -f database/schema.sql
+
+      - name: Ejecutar pruebas y cobertura
+        run: |
+          set -o pipefail
+          npm run test:all:coverage | tee coverage-report.txt
+
+      - name: Auditoría de seguridad
+        run: npm audit --audit-level=high
+
+      - name: Publicar evidencia de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report.txt
