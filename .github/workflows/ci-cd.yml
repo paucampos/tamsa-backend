@@ -82,3 +82,20 @@ jobs:
         with:
           name: coverage-report
           path: coverage-report.txt
+  deploy:
+    name: Despliegue en staging
+    needs: testing
+    runs-on: ubuntu-latest
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/TrabajoU4_PaulaCampos'
+
+    environment:
+      name: staging
+
+    steps:
+      - name: Solicitar despliegue en Render
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          curl --fail --silent --show-error \
+            --request POST "$DEPLOY_HOOK"
