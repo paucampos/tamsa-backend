@@ -1,4 +1,3 @@
-
 name: CI-CD TamSa Boutique
 
 on:
@@ -78,7 +77,7 @@ jobs:
         run: npm audit --audit-level=high
 
       - name: Publicar evidencia de cobertura
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: coverage-report
           path: coverage-report.txt
@@ -175,6 +174,9 @@ jobs:
       - name: Smoke test del backend
         id: smoke-test
         run: |
+          echo "Simulando fallo controlado del smoke test"
+          exit 1
+
           for i in {1..5}; do
             if RESPONSE=$(curl --fail --silent --show-error \
               --max-time 90 "$BACKEND_URL/api/health"); then
@@ -284,5 +286,3 @@ jobs:
 
           echo "No fue posible verificar la recuperación"
           exit 1
-
-
