@@ -1,5 +1,6 @@
 require("dotenv").config();
 
+const helmet = require("helmet");
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
@@ -11,6 +12,8 @@ const pagosRoutes = require("./routes/pagos.routes");
 const conciliacionRoutes = require("./routes/conciliacion.routes");
 
 const app = express();
+app.disable("x-powered-by");
+app.use(helmet());
 
 app.use(
   cors({

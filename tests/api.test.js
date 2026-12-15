@@ -60,3 +60,28 @@ test("POST /api/conciliacion - rechaza acceso sin clave administrativa", async (
 
   assert.equal(response.status, 403);
 });
+
+
+// CP-29: Divulgación de información del servidor
+test("Seguridad - no expone la cabecera X-Powered-By", async () => {
+  const response = await request(app)
+    .get("/api/pedidos/abc");
+
+  assert.equal(response.status, 400);
+  assert.equal(
+    response.headers["x-powered-by"],
+    undefined
+  );
+});
+
+// CP-30: Protección contra MIME sniffing
+test("Seguridad - incorpora X-Content-Type-Options", async () => {
+  const response = await request(app)
+    .get("/api/pedidos/abc");
+
+  assert.equal(response.status, 400);
+  assert.equal(
+    response.headers["x-content-type-options"],
+    "nosniff"
+  );
+});
