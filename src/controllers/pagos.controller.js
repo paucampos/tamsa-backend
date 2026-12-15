@@ -13,6 +13,9 @@ const iniciarPago = async (req, res) => {
     });
   }
 
+  const usuarioId = req.usuario.id;
+  const esAdmin = req.usuario.rol === "admin";
+
   const client = await pool.connect();
   let intentoId = null;
   let respuestaWebpay = null;
@@ -27,9 +30,10 @@ const iniciarPago = async (req, res) => {
       SELECT *
       FROM pedidos
       WHERE id = $1
+        AND (usuario_id = $2 OR $3::boolean)
       FOR UPDATE
-    `,
-      [pedidoId]
+      `,
+      [pedidoId, usuarioId, esAdmin]
     );
 
     if (!pedidoResult.rows.length) {
@@ -224,10 +228,7 @@ const retornarPago = async (req, res) => {
     if (pago.estado_transaccion === "rechazada" && pago.estado_pedido === "rechazado") {
       await client.query("COMMIT");
 
-      return res.redirect(
-        303,
-        `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`
-      );
+      return res.redirect(303, `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`);
     }
 
     // Consultar Transbank antes de intentar commit().
@@ -259,10 +260,7 @@ const retornarPago = async (req, res) => {
       return res.status(409).json(conciliacion);
     }
 
-    return res.redirect(
-      303,
-      `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`
-    );
+    return res.redirect(303, `${process.env.FRONTEND_URL}/confirmacion?pedido_id=${pago.pedido_id}`);
   } catch (error) {
     try {
       await client.query("ROLLBACK");
@@ -403,9 +401,11 @@ const consultarEstadoPago = async (req, res) => {
     });
   }
 
+  const usuarioId = req.usuario.id;
+  const esAdmin = req.usuario.rol === "admin";
+
   try {
-    const result = await pool.query(
-      `
+    const result = await pool.query(`
       SELECT
         t.token,
         t.buy_order,
@@ -416,8 +416,8 @@ const consultarEstadoPago = async (req, res) => {
       FROM transacciones_pago t
       JOIN pedidos p ON p.id = t.pedido_id
       WHERE t.pedido_id = $1
-    `,
-      [pedidoId]
+        AND (p.usuario_id = $2 OR $3::boolean)
+      `, [pedidoId, usuarioId, esAdmin]
     );
 
     if (!result.rows.length) {
