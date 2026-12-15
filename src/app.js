@@ -10,10 +10,18 @@ const productosRoutes = require("./routes/productos.routes");
 const pedidosRoutes = require("./routes/pedidos.routes");
 const pagosRoutes = require("./routes/pagos.routes");
 const conciliacionRoutes = require("./routes/conciliacion.routes");
+const authRoutes = require("./routes/auth.routes");
 
 const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
+
+if (
+  !process.env.JWT_SECRET ||
+  Buffer.byteLength(process.env.JWT_SECRET, "utf8") < 32
+) {
+  throw new Error("JWT_SECRET no configurado correctamente");
+}
 
 app.use(
   cors({
@@ -24,6 +32,7 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+app.use("/api/auth", authRoutes);
 app.get("/api/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");

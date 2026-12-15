@@ -1,20 +1,11 @@
 const express = require("express");
-const router = express.Router();
 
 const { ejecutarConciliacionManual } = require("../controllers/conciliacion.controller");
 
-const validarClaveAdmin = (req, res, next) => {
-  const clave = req.header("x-admin-key");
+const { autenticar, autorizarRoles } = require("../middlewares/auth.middleware");
 
-  if (!process.env.ADMIN_API_KEY || clave !== process.env.ADMIN_API_KEY) {
-    return res.status(403).json({
-      message: "No autorizado para ejecutar conciliación"
-    });
-  }
+const router = express.Router();
 
-  next();
-};
-
-router.post("/", validarClaveAdmin, ejecutarConciliacionManual);
+router.post("/", autenticar, autorizarRoles("admin"), ejecutarConciliacionManual);
 
 module.exports = router;
