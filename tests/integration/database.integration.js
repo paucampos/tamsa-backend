@@ -17,6 +17,9 @@ const path = require("node:path");
 
 const app = require("../../src/app");
 const pool = require("../../src/config/database");
+const { crearUsuarioTest } = require("../helpers/auth.helper");
+
+let cliente;
 
 const seed = fs.readFileSync(path.join(__dirname, "../../database/seed.test.sql"), "utf8");
 
@@ -29,12 +32,14 @@ beforeEach(async () => {
     assert.equal(result.rows[0].nombre, "tamsa_boutique_test");
 
     await client.query(seed);
+    await client.query(seed);
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+  cliente = await crearUsuarioTest();
 });
 
 after(async () => {
@@ -42,7 +47,7 @@ after(async () => {
 });
 
 function crearPedido(productos) {
-  return request(app).post("/api/pedidos").send({ productos });
+  return request(app).post("/api/pedidos").set("Authorization", `Bearer ${cliente.token}`).send({ productos });
 }
 
 async function obtenerStock(varianteId) {
@@ -87,6 +92,7 @@ test("POST /api/pedidos - crea un pedido válido", async () => {
 
   const pedido = response.body.pedido;
 
+  assert.equal(pedido.usuario_id, cliente.usuario.id);
   assert.ok(pedido.id);
   assert.equal(pedido.total, 30000);
   assert.equal(pedido.estado, "pendiente");
@@ -118,7 +124,7 @@ test("GET /api/pedidos/:id - recupera el pedido creado", async () => {
 
   const pedidoId = creacion.body.pedido.id;
 
-  const response = await request(app).get(`/api/pedidos/${pedidoId}`);
+  const response = await request(app).get(`/api/pedidos/${pedidoId}`).set("Authorization", `Bearer ${cliente.token}`);
 
   assert.equal(response.status, 200);
   assert.equal(response.body.id, pedidoId);

@@ -14,8 +14,9 @@ TRUNCATE TABLE
     pedidos,
     variantes,
     productos,
-    categorias
-RESTART IDENTITY;
+    categorias,
+    usuarios
+RESTART IDENTITY CASCADE;
 
 INSERT INTO categorias (nombre)
 VALUES ('Vestuario');
